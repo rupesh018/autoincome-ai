@@ -1,5 +1,5 @@
 
-name: Generate content drafts
+name: Generate free AI drafts
 
 on:
   workflow_dispatch:
@@ -12,23 +12,36 @@ permissions:
 jobs:
   drafts:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt
-      - name: Generate drafts
+
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve &
+          sleep 10
+          ollama pull llama3.2
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate article drafts
         env:
-          AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          AI_MODEL: ${{ secrets.AI_MODEL }}
-          AI_BASE_URL: ${{ secrets.AI_BASE_URL }}
-          AI_PROVIDER: ${{ secrets.AI_PROVIDER }}
+          AI_PROVIDER: ollama
+          AI_BASE_URL: http://localhost:11434
+          AI_MODEL: llama3.2
+          MAX_ARTICLES_PER_RUN: "1"
         run: python generate.py
+
       - name: Save drafts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add drafts/
-          git diff --cached --quiet || git commit -m "Generate content drafts"
+          git diff --cached --quiet || git commit -m "Generate AI drafts"
           git push
