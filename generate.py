@@ -1,93 +1,41 @@
-
-import os
-import re
-import requests
 from pathlib import Path
 from dotenv import load_dotenv
+import os
+from src.generator import generate_article
 
 load_dotenv()
 
-OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-MODEL = os.getenv("OLLAMA_MODEL", "llama3.2")
-TOPICS_FILE = Path(os.getenv("TOPICS_FILE", "topics.txt"))
-DRAFTS_DIR = Path(os.getenv("DRAFTS_DIR", "drafts"))
+topics_path = Path(os.getenv("TOPICS_FILE", "topics.txt"))
+drafts_dir = Path(os.getenv("DRAFTS_DIR", "drafts"))
+limit = int(os.getenv("MAX_ARTICLES_PER_RUN", "2"))
 
-PROMPT = """
-You are a careful research-oriented content writer.
-
-Write a useful, original first-draft article about this topic:
-{topic}
-
-Requirements:
-- Use a clear title and informative headings.
-- Give practical, actionable advice.
-- Do not invent statistics, prices, product features, quotes, or sources.
-- If a fact needs current verification, mark it [VERIFY].
-- Do not pretend you have tested a product or service.
-- Avoid exaggerated claims and keyword stuffing.
-- Include a short conclusion.
-- This is an unpublished draft, not verified research.
-"""
-
-def slugify(text):
-    text = text.lower().strip()
-    text = re.sub(r"[^a-z0-9]+", "-", text)
-    return text.strip("-") or "article"
-
-def generate_article(topic):
-    response = requests.post(
-        f"{OLLAMA_HOST.rstrip('/')}/api/generate",
-        json={
-            "model": MODEL,
-            "prompt": PROMPT.format(topic=topic),
-            "stream": False
-        },
-        timeout=600
-    )
-    response.raise_for_status()
-    return response.json()["response"]
+def slugify(value: str) -> str:
+    import re
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value.lower())).strip("-") or "draft"
 
 def main():
-    if not TOPICS_FILE.exists():
-        print(f"Missing topic file: {TOPICS_FILE}")
-        return
-
-    topics = [
-        line.strip()
-        for line in TOPICS_FILE.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    ]
-
-    if not topics:
-        print("No topics found.")
-        return
-
-    DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
-
+    if not topics_path.exists():
+        raise SystemExit(f"Topic file not found: {topics_path}")
+    topics = [x.strip() for x in topics_path.read_text(encoding="utf-8").splitlines()
+              if x.strip() and not x.lstrip().startswith("#")]
+    drafts_dir.mkdir(parents=True, exist_ok=True)
+    made = 0
     for topic in topics:
-        output_file = DRAFTS_DIR / f"{slugify(topic)}.md"
-
-        if output_file.exists():
-            print(f"Skipping existing draft: {output_file}")
+        if made >= limit:
+            break
+        target = drafts_dir / f"{slugify(topic)}.md"
+        if target.exists():
+            print(f"Skipping existing draft: {target}")
             continue
-
-        print(f"Generating: {topic}")
-
-        try:
-            article = generate_article(topic)
-            content = (
-                f"# {topic}\n\n"
-                f"> Status: AI-generated draft. Fact-check before publication.\n\n"
-                f"{article.strip()}\n"
-            )
-            output_file.write_text(content, encoding="utf-8")
-            print(f"Saved: {output_file}")
-        except requests.RequestException as error:
-            print(f"Ollama connection/API error: {error}")
-            break
-        except (KeyError, ValueError) as error:
-            print(f"Unexpected Ollama response: {error}")
-            break
+        print(f"Drafting: {topic}")
+        article = generate_article(topic)
+        target.write_text(
+            f"# {topic}\n\n> **Editorial status:** AI draft — verify all facts and links before publication.\n\n{article.strip()}\n",
+            encoding="utf-8"
+        )
+        print(f"Saved {target}")
+        made += 1
+    print(f"Created {made} draft(s).")
 
 if __name__ == "__main__":
     main()
