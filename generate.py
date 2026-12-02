@@ -1,7 +1,7 @@
 from pathlib import Path
 from dotenv import load_dotenv
 import os
-from src.generator import generate_article
+from generator import generate_article
 
 load_dotenv()
 
