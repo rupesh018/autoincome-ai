@@ -22,6 +22,41 @@ jobs:
           cd little_explorers_3d
           sed -i '/scene.eevee.taa_render_samples=/d' scene.py
 
+      - name: Fix Blender text animation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("little_explorers_3d/scene.py")
+          s = p.read_text()
+
+          old = '''    for fr, n in [(1,"1"),(25,"2"),(45,"3"),(65,"4"),(85,"5"),(105,"5")]:
+              txt.data.body = n
+              txt.data.keyframe_insert(data_path="body", frame=fr)
+          '''
+
+          new = '''    for i, n in enumerate(["1", "2", "3", "4", "5"]):
+              obj = txt if i == 0 else txt.copy()
+              if i != 0:
+                  obj.data = txt.data.copy()
+                  bpy.context.collection.objects.link(obj)
+              obj.data.body = n
+              start = [1, 25, 45, 65, 85][i]
+              end_frame = [25, 45, 65, 85, 105][i]
+              obj.hide_render = True
+              obj.keyframe_insert(data_path="hide_render", frame=1)
+              obj.hide_render = False
+              obj.keyframe_insert(data_path="hide_render", frame=start)
+              obj.hide_render = True
+              obj.keyframe_insert(data_path="hide_render", frame=end_frame)
+          '''
+
+          if old not in s:
+              raise SystemExit("Could not find the expected text animation block")
+          p.write_text(s.replace(old, new))
+          print("Blender text animation fixed")
+          PY
+
       - name: Install Blender and FFmpeg
         run: |
           sudo apt-get update
