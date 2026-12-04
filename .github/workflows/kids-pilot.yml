@@ -1,0 +1,43 @@
+name: Render Kids Learning Pilot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: unzip -o little_explorers_agent_starter.zip
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r little_explorers_agent/requirements.txt
+
+      - name: Render pilot video
+        run: |
+          python little_explorers_agent/render_video.py \
+            --episode little_explorers_agent/episodes/001_milo_counts.json \
+            --output little_explorers_agent/output
+
+      - name: Save video preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: little-explorers-pilot
+          path: little_explorers_agent/output/
+          retention-days: 7
