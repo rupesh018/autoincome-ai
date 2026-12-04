@@ -1,0 +1,71 @@
+
+name: Little Explorers 3D Pilot
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract 3D project
+        run: |
+          unzip -o little_explorers_3d_pilot.zip
+          cd little_explorers_3d
+          sed -i '/scene.eevee.taa_render_samples=/d' scene.py
+
+      - name: Install Blender and FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender ffmpeg
+
+      - name: Install neural voice software
+        run: |
+          python3 -m pip install --break-system-packages piper-tts
+
+      - name: Download voice model
+        run: |
+          mkdir -p little_explorers_3d/voices
+          curl -L --fail \
+            https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx \
+            -o little_explorers_3d/voices/en_US-lessac-medium.onnx
+          curl -L --fail \
+            https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json \
+            -o little_explorers_3d/voices/en_US-lessac-medium.onnx.json
+
+      - name: Generate narration
+        run: |
+          cd little_explorers_3d
+          python3 make_audio.py \
+            --episode episodes/001_milo_counts.json \
+            --output output/narration.wav
+
+      - name: Render 3D animation
+        run: |
+          cd little_explorers_3d
+          blender -b -P scene.py -- \
+            --episode episodes/001_milo_counts.json \
+            --output output/milo_video.mp4
+
+      - name: Combine narration and animation
+        run: |
+          ffmpeg -y \
+            -i little_explorers_3d/output/milo_video.mp4 \
+            -i little_explorers_3d/output/narration.wav \
+            -c:v copy -c:a aac -b:a 160k \
+            -shortest little_explorers_3d/output/milo_counts_final.mp4
+
+      - name: Upload 3D pilot
+        uses: actions/upload-artifact@v4
+        with:
+          name: little-explorers-3d-pilot
+          path: little_explorers_3d/output/milo_counts_final.mp4
+          retention-days: 7
